@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>BLOCULATE — Arcade Edition (Shake + Particles + Hover Preview)</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#06070a;
+    --panel:#0b0f14;
+    --neon1:#00e5ff;
+    --neon2:#ff3fb0;
+    --neon3:#7cff00;
+    --neon4:#ffd000;
+    --tile:#0e131a;
+    --tileText:#e8f0ff;
+    --muted:#7d8aa6;
+
+    --target-bg:#141a24;
+    --thermo-bg:#0f141c;
+    --thermo-bor:#1c2838;
+    --thermo-fill:#00e5ff;
+    --thermo-fill-lock:#6a6f7f;
+
+    --board-border:#1f2c40;
+    --hud-bg:#0f1320;
+    --hud-bor:#1b2a4a;
+    --hud-bor-foc:#00e5ff;
+
+    --glow-strong:0 0 18px rgba(0,229,255,.45), 0 0 40px rgba(0,229,255,.20);
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:#eaf2ff;
+    font-family:"Poppins","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;}
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 2px, transparent 4px);
+    mix-blend-mode:soft-light; opacity:.18;
+  }
+  #wrap{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:24px;}
+  canvas{display:block; image-rendering:crisp-edges; image-rendering:pixelated; background:transparent;
+    filter: drop-shadow(0 10px 50px rgba(0,0,0,.6));}
+
+  /* 좌측 상단 배지 */
+  .badge{
+    position:fixed; top:20px; left:24px; font-family:"Press Start 2P", monospace;
+    font-size:20px; letter-spacing:1.2px; color:#fff; padding:14px 18px; border-radius:12px;
+    background:linear-gradient(135deg, rgba(0,229,255,.18), rgba(255,63,176,.18));
+    border:1px solid rgba(255,255,255,.14); box-shadow:var(--glow-strong);
+    user-select:none;
+  }
+
+  /* 좌측 상단 컨트롤(Q) — 배지 아래 */
+  .controls{
+    position:fixed; top:94px; left:24px; display:flex; gap:8px; z-index:20;
+  }
+
+  /* 픽셀 버튼 공통 스타일 */
+  .pixel-btn{
+    font-family:"Press Start 2P", monospace;
+    font-size:12px; letter-spacing:1px;
+    padding:10px 12px; cursor:pointer; user-select:none;
+    color:#ffffff; background:#2b3445;
+    border:2px solid #8fb1ff; border-radius:0;
+    box-shadow:
+      inset -2px -2px #1a2230,
+      inset  2px  2px #3b4761,
+      0 2px 0 #8fb1ff,
+      0 4px 0 #1a2230;
+  }
+  .pixel-btn:active{
+    transform:translateY(2px);
+    box-shadow:
+      inset -2px -2px #1a2230,
+      inset  2px  2px #3b4761,
+      0 2px 0 #1a2230;
+  }
+  .pixel-btn.small{ font-size:10px; padding:6px 8px; }
+
+  /* Q 메뉴(HINT / AC) */
+  .qmenu{
+    position:fixed; display:flex; flex-direction:column; gap:6px;
+    padding:8px; border-radius:8px; z-index:25;
+    background:var(--hud-bg); border:1px solid var(--hud-bor);
+    box-shadow:0 12px 40px rgba(0,0,0,.45), var(--glow-strong);
+  }
+  .qmenu[hidden]{ display:none; }
+
+  .hud{position:fixed; left:50%; bottom:24px; transform:translateX(-50%);
+        padding:12px 14px; border-radius:14px; min-width:320px;
+        background:var(--hud-bg); border:1px solid var(--hud-bor);
+        box-shadow:0 12px 40px rgba(0,0,0,.45), var(--glow-strong); display:none; align-items:center; gap:12px;
+        z-index:40;}
+  .hud.active{display:flex; border-color:var(--hud-bor-foc)}
+  .hint{font-family:"Press Start 2P"; font-size:11px; color:#fff; padding:6px 10px; border-radius:10px;
+        background:linear-gradient(135deg, rgba(0,229,255,.20), rgba(255,63,176,.20)); border:1px solid rgba(255,255,255,.18);}
+  .txt{font-size:16px; outline:none; border:none; background:transparent; color:#eaf2ff; width:260px}
+  .help{position:fixed; left:50%; transform:translateX(-50%); bottom:4px; font-size:12px; color:var(--muted); text-align:center}
+</style>
+</head>
+<body>
+
+<!-- 좌측 상단: Q -->
+<div class="controls">
+  <button id="qBtn" class="pixel-btn" aria-haspopup="true" aria-expanded="false">Q</button>
+</div>
+<div id="qMenu" class="qmenu" hidden>
+  <button class="pixel-btn small" data-act="HINT">HINT</button>
+  <button class="pixel-btn small" data-act="AC">AC</button>
+</div>
+
+<!-- 제목 변경: first half → second half -->
+<div class="badge">BLOCULATE the second half</div>
+
+<div id="wrap"><canvas id="c"></canvas></div>
+<div class="hud" id="hud">
+  <span class="hint" id="hint">코드</span>
+  <input class="txt" id="txt" placeholder="여기에 입력 후 Enter" />
+</div>
+<div class="help">/ : 조각 코드 입력 • R/E : 회전 • 클릭 : 배치 • Ctrl+Z : 실행 취소 • Ctrl+R : 전체 초기화</div>
+
+<script>
+(() => {
+  // =========================
+  // 레이아웃
+  // =========================
+  const GRID_SIZE = 6, CELL = 84, MARGIN = 2;
+  const BOARD_W = GRID_SIZE * CELL, BOARD_H = GRID_SIZE * CELL;
+
+  const LEFT_W  = 520;
+  const RIGHT_W = 260;
+  const HEADER_H= 86, FOOTER_H = 56;
+
+  const EDGE_MARGIN = 36;
+  const LEFT_PANEL_RIGHT_GAP = 12;
+  const BOARD_RIGHT_GAP      = 16;
+
+  const CONTENT_W = LEFT_W + BOARD_W + RIGHT_W;
+  const CONTENT_H = HEADER_H + BOARD_H + FOOTER_H;
+
+  const BOARD_LEFT  = LEFT_W;
+  const BOARD_TOP   = HEADER_H;
+
+  // 색상
+  const COLORS = {
+    TILE:"#0e131a", TILE_TEXT:"#e8f0ff",
+    TARGET_BG:"#141a24", THERMO_BG:"#0f141c", THERMO_BORDER:"#1c2838",
+    THERMO_FILL:"#00e5ff", THERMO_FILL_LOCK:"#6a6f7f", OVER_LIMIT_FILL: "#00fffb",
+    RED:{fill:"#ff5b6e", text:"#0b0f14", border:"#ff5b6e"},
+    YEL:{fill:"#ffd000", text:"#0b0f14", border:"#ffd000"},
+    GRN:{fill:"#7cff00", text:"#0b0f14", border:"#7cff00"},
+    BLU:{fill:"#00e5ff", text:"#0b0f14", border:"#00e5ff"},
+    PRP:{fill:"#b38cff", text:"#0b0f14", border:"#b38cff"},
+  };
+
+  // ===== 보드 초깃값 (이미지와 동일하게) =====
+  const boardInit = [
+    ["-8","2","3","1","×","9"],
+    ["1","×","5","3","2","-5"],
+    ["6","2","-","-1","-","3"],
+    ["0","3","-5","1","-6","2"],
+    ["1","4","5","7","1","3"],
+    ["÷","-2","9","×","2","4"],
+  ];
+  const board = boardInit.map(r=>r.slice());
+
+  // ===== 상태 =====
+  let currentPiece = null;
+  let currentStyle = COLORS.RED;
+  const recentOutlines = []; // ← 최근 배치 윤곽 저장(최대 4개)
+
+  // 타겟 점수 패턴 변경: [400, 700, -200]
+  const targetValues  = Array(6).fill(0).map((_,i)=> String([100,-100,50][i%3]));
+
+  const currentValues = Array(6).fill(0);
+  const locked        = Array(6).fill(false);
+  const rowProgress   = [0,0];
+  let activeRow = null;
+
+  // Q/페널티 상태
+  let activeQAction = { type: null };
+  let hintPenalties = Array(6).fill(0);
+  let penaltyExpires = Array(6).fill(0);
+
+  // 클릭 히트박스(캔버스 내)
+  const hitboxes = { iasa: null, sasa: null, stopTop: null, stopBottom: null };
+
+  const removedStack = [];
+  const REMOVED_STACK_LIMIT = 8;
+  const historyStack = [];
+  const MAX_HISTORY = 20;
+
+  // ===== 저장/복원 =====
+  const LS_KEY = "bloculate_state_v8";
+
+  function persist(){
+    try{
+      const payload = {
+        board: board.map(r => r.slice()),
+        currentValues:[...currentValues],
+        locked:[...locked],
+        rowProgress:[...rowProgress],
+        hintPenalties:[...hintPenalties],
+        penaltyExpires:[...penaltyExpires],
+      };
+      localStorage.setItem(LS_KEY, JSON.stringify(payload));
+    }catch(e){}
+  }
+  function restore(){
+    try{
+      const s = JSON.parse(localStorage.getItem(LS_KEY)||"null");
+      if(!s) return;
+      if(Array.isArray(s.board)) { for(let y=0; y<GRID_SIZE; y++) for(let x=0; x<GRID_SIZE; x++) board[y][x] = String(s.board[y][x]); }
+      if(Array.isArray(s.currentValues)) for(let i=0;i<6;i++) currentValues[i] = Number(s.currentValues[i])||0;
+      if(Array.isArray(s.locked)) for(let i=0;i<6;i++) locked[i] = !!s.locked[i];
+      if(Array.isArray(s.rowProgress)) for(let i=0;i<2;i++) rowProgress[i] = Number.isFinite(+s.rowProgress[i]) ? +s.rowProgress[i] : 0;
+      if(Array.isArray(s.hintPenalties)) for(let i=0;i<6;i++) hintPenalties[i] = Number(s.hintPenalties[i])||0;
+      if(Array.isArray(s.penaltyExpires)) for(let i=0;i<6;i++) penaltyExpires[i] = Number(s.penaltyExpires[i])||0;
+    }catch(e){}
+  }
+  function hardResetInMemory(){
+    for(let i=0;i<6;i++){ currentValues[i]=0; locked[i]=false; hintPenalties[i]=0; penaltyExpires[i]=0; }
+    rowProgress[0]=0; rowProgress[1]=0;
+    activeRow = null;
+    activeQAction.type = null;
+    for(let y=0;y<GRID_SIZE;y++) for(let x=0;x<GRID_SIZE;x++) board[y][x]=boardInit[y][x];
+    recentOutlines.length=0;
+    removedStack.length=0;
+    historyStack.length = 0;
+    currentPiece=null;
+  }
+  function resetAndReload(){
+    try{ localStorage.removeItem(LS_KEY); }catch(e){}
+    location.reload();
+  }
+
+  // ===== 입력 HUD =====
+  const hud = document.getElementById("hud");
+  const txt = document.getElementById("txt");
+  const hint= document.getElementById("hint");
+  let inputMode = "piece";
+
+  // 캔버스
+  const cvs = document.getElementById("c");
+  const ctx = cvs.getContext("2d");
+
+  // DPR 기반 스케일
+  let viewScale = 1, viewOX = 0, viewOY = 0;
+
+  function fitCanvas() {
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const sw = window.innerWidth - EDGE_MARGIN*2;
+    const sh = window.innerHeight - EDGE_MARGIN*2;
+    viewScale = Math.min(sw/CONTENT_W, sh/CONTENT_H);
+    const pw = Math.floor(CONTENT_W*viewScale), ph = Math.floor(CONTENT_H*viewScale);
+    cvs.width  = Math.floor(pw*dpr);
+    cvs.height = Math.floor(ph*dpr);
+    cvs.style.width  = pw+"px";
+    cvs.style.height = ph+"px";
+    ctx.setTransform(dpr*viewScale,0,0,dpr*viewScale,0,0);
+    viewOX = (pw/(viewScale) - CONTENT_W)/2;
+    viewOY = (ph/(viewScale) - CONTENT_H)/2;
+  }
+
+  function screenToContent(px,py){
+    return [ px / viewScale - viewOX, py / viewScale - viewOY ];
+  }
+
+  // ===== CSV 로딩 =====
+  const LIB = new Map();
+  const norm = (s) => {
+    const t = (s??"").trim();
+    if (t==="x"||t==="X"||t==="*") return "×";
+    if (t==="/") return "÷";
+    return t;
+  };
+  async function loadCSV(path, startCode, builder){
+    try{
+      const res = await fetch(path, {cache:"no-store"});
+      if(!res.ok) return;
+      const text = await res.text();
+      const rows = text.split(/\r?\n/).map(r=>r.split(","));
+      let n=0;
+      for(const raw of rows){
+        if(!raw || raw.every(x=>!x || x.trim()==="")) continue;
+        const line = raw.join("").trim();
+        if(line.startsWith("#")) continue;
+        const data = builder(raw.map(norm));
+        if(!data) continue;
+        LIB.set(String(startCode+n), data);
+        n++;
+      }
+    }catch(e){ console.warn("CSV load error", path, e); }
+  }
+  const makeRed    = (r)=>{const [a="",b="",c=""]=[...r,"","",""];return{cells:[{dx:0,dy:0,val:a},{dx:1,dy:0,val:b},{dx:0,dy:1,val:c}],style:COLORS.RED}};
+  const makeYellow = (r)=>{const [a="",b="",c="",d=""]=[...r,"","","",""];return{cells:[{dx:0,dy:0,val:a},{dx:1,dy:0,val:b},{dx:2,dy:0,val:c},{dx:2,dy:1,val:d}],style:COLORS.YEL}};
+  const makeGreen  = (r)=>{const [a="",b="",c="",d=""]=[...r,"","","",""];return{cells:[{dx:0,dy:0,val:a},{dx:1,dy:0,val:b},{dx:2,dy:0,val:c},{dx:1,dy:1,val:d}],style:COLORS.GRN}};
+  const makeBlue   = (r)=>{const [t1="",t2="",t3="",t4="",t5=""]=[...r,"","","","",""];return{cells:[{dx:2,dy:-1,val:t1},{dx:0,dy:0,val:t2},{dx:1,dy:0,val:t3},{dx:2,dy:0,val:t4},{dx:0,dy:1,val:t5}],style:COLORS.BLU}};
+  const makePurple = (r)=>{const [c0="",c1="",c2="",c3="",c4="",c5=""]=[...r,"","","","",""];return{cells:[{dx:0,dy:0,val:c0},{dx:1,dy:0,val:c1},{dx:2,dy:0,val:c2},{dx:0,dy:1,val:c3},{dx:1,dy:1,val:c4},{dx:2,dy:1,val:c5}],style:COLORS.PRP}};
+
+  async function loadAllCSVs(){
+    await Promise.all([
+      loadCSV("red.csv",    1,   makeRed),
+      loadCSV("yellow.csv", 67,  makeYellow),
+      loadCSV("green.csv",  199, makeGreen),
+      loadCSV("blue.csv",   254, makeBlue),
+      loadCSV("purple.csv", 265, makePurple),
+    ]);
+  }
+
+  // ===== 실행 취소 로직 =====
+  function pushToHistory() {
+    const state = {
+        board: board.map(r => r.slice()),
+        currentValues: [...currentValues],
+        locked: [...locked],
+        rowProgress: [...rowProgress],
+        hintPenalties: [...hintPenalties],
+        penaltyExpires: [...penaltyExpires],
+        removedStack: removedStack.map(s => [...s]),
+        recentOutlines: recentOutlines.map(o => ({ cells: new Set(o.cells), color: o.color }))
+    };
+    historyStack.push(state);
+    if (historyStack.length > MAX_HISTORY) historyStack.shift();
+  }
+
+  function undoLastAction() {
+    if (historyStack.length === 0) return;
+    const lastState = historyStack.pop();
+
+    for (let y=0; y<GRID_SIZE; y++) for (let x=0; x<GRID_SIZE; x++) board[y][x] = lastState.board[y][x];
+    for (let i=0; i<6; i++) {
+        currentValues[i] = lastState.currentValues[i];
+        locked[i] = lastState.locked[i];
+        hintPenalties[i] = lastState.hintPenalties[i]||0;
+        penaltyExpires[i] = lastState.penaltyExpires[i]||0;
+    }
+    rowProgress[0] = lastState.rowProgress[0];
+    rowProgress[1] = lastState.rowProgress[1];
+
+    removedStack.length = 0;
+    removedStack.push(...lastState.removedStack);
+    recentOutlines.length = 0;
+    recentOutlines.push(...lastState.recentOutlines);
+
+    persist();
+  }
+
+  // ===== 조작 =====
+  function summonPieceByCode(code){
+    const key = String(Number(code)||code).trim();
+    const data = LIB.get(key);
+    if(!data) return false;
+    currentPiece = data.cells.map(o=>({dx:o.dx, dy:o.dy, val:String(o.val)}));
+    currentStyle = data.style;
+    return true;
+  }
+  function rotatePiece(cw=true){
+    if(!currentPiece) return;
+    const xs = currentPiece.map(p=>p.dx), ys = currentPiece.map(p=>p.dy);
+    const minx = Math.min(...xs), miny=Math.min(...ys);
+    const maxx = Math.max(...xs), maxy=Math.max(...ys);
+    const W = maxx-minx+1, H=maxy-miny+1;
+    currentPiece = currentPiece.map(p=>{
+      const x = p.dx-minx, y=p.dy-miny;
+      const nx =  cw ?  y : (H-1-y);
+      const ny =  cw ? (W-1-x) : x;
+      return {dx:nx, dy:ny, val:p.val};
+    });
+  }
+  function addScoreToActivePanel(deltaRaw) {
+      if (activeRow === null) return;
+      const delta = Number(deltaRaw);
+      if (!Number.isFinite(delta)) return;
+
+      const panelIndex = activeRow * 3 + rowProgress[activeRow];
+      if (locked[panelIndex]) return;
+
+      pushToHistory();
+      currentValues[panelIndex] += delta;
+      persist();
+  }
+
+  // ===== Shake & Particles =====
+  const SHAKE_FRAMES = 8;
+  const SHAKE_POWER  = 3;
+  let shakeTimer = 0;
+
+  function getShakeOffset(){
+    if (shakeTimer<=0) return [0,0];
+    const p = shakeTimer / SHAKE_FRAMES;
+    const amp = Math.max(1, Math.round(SHAKE_POWER * p));
+    return [ (Math.random()*2-1)*amp, (Math.random()*2-1)*amp ];
+  }
+
+  const particles = [];
+  const DUST = {
+    PER_CELL:[120,240], SIZE:[1.8,3.2],
+    VX:[-0.28,0.28], VY_UP:[-3.0,-4.4], OUT:[0.9,1.9],
+    BUOY:-0.10, DRAG:0.985, LIFE:[10,16], ALPHA0:110,
+    FADE_GAMMA:1.5, SWAY_FREQ:[0.12,0.22], SWAY_AMP:[0.4,1.0]
+  };
+  const randf=(a,b)=>a + Math.random()*(b-a);
+  const randi=(a,b)=>Math.floor(randf(a,b+1));
+  const hexToRGB=(hex)=>[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
+
+  class UpDust {
+    constructor(x,y,color,cx,cy){
+      this.x=x; this.y=y; this.color=color;
+      this.size=randf(...DUST.SIZE);
+      const vx0=randf(...DUST.VX), vy0=randf(...DUST.VY_UP);
+      const dx=x-cx, dy=y-cy; const d=Math.hypot(dx,dy)||1e-6; const nx=dx/d, ny=dy/d;
+      this.vx = vx0 + nx*randf(...DUST.OUT);
+      this.vy = vy0 + ny*randf(...DUST.OUT)*0.35;
+      this.alpha0=DUST.ALPHA0; this.life0=randi(...DUST.LIFE); this.life=this.life0;
+      this.phase=randf(0,Math.PI*2); this.freq=randf(...DUST.SWAY_FREQ); this.amp=randf(...DUST.SWAY_AMP);
+    }
+    update(){
+      this.phase += this.freq;
+      const sway = Math.sin(this.phase)*this.amp;
+      this.vx *= DUST.DRAG;
+      this.vy = this.vy*DUST.DRAG + DUST.BUOY;
+      this.x += this.vx + sway*0.10;
+      this.y += this.vy;
+      this.life -= 1;
+    }
+    draw(ctx, ox=0, oy=0){
+      if(this.life<=0) return;
+      const t = this.life/this.life0;
+      const a = Math.floor(this.alpha0 * Math.pow(t, DUST.FADE_GAMMA));
+      const sz = Math.max(1, Math.round(this.size));
+      ctx.fillStyle = `rgba(${this.color[0]},${this.color[1]},${this.color[2]},${a/255})`;
+      ctx.fillRect(Math.round(this.x+ox), Math.round(this.y+oy), sz, sz);
+    }
+  }
+  function spawnDustForCells(cells, fillHex){
+    const inset=2;
+    const rgb = hexToRGB(fillHex);
+    for(const [gx,gy] of cells){
+      const rx=BOARD_LEFT+gx*CELL, ry=BOARD_TOP+gy*CELL;
+      const x0=rx+MARGIN+inset, y0=ry+MARGIN+inset, x1=rx+CELL-MARGIN-inset, y1=ry+CELL-MARGIN-inset;
+      const cx=rx+CELL*0.5, cy=ry+CELL*0.5;
+      const n = randi(DUST.PER_CELL[0], DUST.PER_CELL[1]);
+      for(let i=0;i<n;i++) particles.push(new UpDust(randf(x0,x1), randf(y0,y1), rgb, cx, cy));
+    }
+  }
+  function updateParticles(){
+    if(particles.length===0) return;
+    let k=0;
+    for(let i=0;i<particles.length;i++){
+      const p = particles[i];
+      p.update();
+      if(p.life>0) particles[k++]=p;
+    }
+    particles.length = k;
+  }
+
+  // ===== 드로잉 유틸 =====
+  function clearShadow(){ ctx.shadowBlur = 0; ctx.shadowColor = "transparent"; ctx.globalAlpha = 1; }
+  function drawRoundedRect(x,y,w,h,r, fillHex=null, strokeHex=null, sw=1, softShadow=false){
+    if (w <= 0 || h <= 0) return;
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr, y);
+    ctx.arcTo(x+w, y, x+w, y+h, rr);
+    ctx.arcTo(x+w, y+h, x, y+h, rr);
+    ctx.arcTo(x, y+h, x, y, rr);
+    ctx.arcTo(x, y, x+w, y, rr);
+    if(softShadow){
+      ctx.save(); ctx.shadowBlur = 24; ctx.shadowColor = "rgba(0,229,255,.25)";
+      ctx.fillStyle = fillHex || "transparent"; ctx.fill(); ctx.restore();
+    }else if(fillHex){ ctx.fillStyle = fillHex; ctx.fill(); }
+    if(strokeHex){ ctx.lineWidth = sw; ctx.strokeStyle = strokeHex; ctx.stroke(); }
+  }
+
+  // ===== 보드 =====
+  let lastMouseOnBoard = null;
+  let previewCells = null;
+
+  function computePreview(gx0, gy0){
+    if(!currentPiece){ previewCells=null; return; }
+    const cells = [];
+    let ok = true;
+    for(const p of currentPiece){
+      const gx = gx0 + p.dx, gy = gy0 + p.dy;
+      cells.push({x:gx, y:gy});
+      if(gx<0||gx>=GRID_SIZE||gy<0||gy>=GRID_SIZE) ok = false;
+    }
+    previewCells = {cells, ok};
+  }
+
+  function drawBoard(ox=0,oy=0){
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "600 24px Poppins, 'Noto Sans KR', system-ui, sans-serif";
+    for(let y=0;y<GRID_SIZE;y++){
+      for(let x=0;x<GRID_SIZE;x++){
+        const rx = BOARD_LEFT + x*CELL + ox;
+        const ry = BOARD_TOP  + y*CELL + oy;
+        const inner = CELL - 2*MARGIN;
+        drawRoundedRect(rx+MARGIN, ry+MARGIN, inner, inner, 14, COLORS.TILE, null, 0, true);
+
+        /* 최근 배치 윤곽 하이라이트 */
+        for(let i=0;i<Math.min(4, recentOutlines.length);i++){
+          const e = recentOutlines[recentOutlines.length-1-i];
+          if(e.cells.has(`${x},${y}`)){
+            ctx.lineWidth=3; ctx.strokeStyle=e.color; ctx.shadowBlur=18; ctx.shadowColor=e.color; ctx.globalAlpha=[0.9, 0.6, 0.35, 0.15][i];
+            drawRoundedRect(rx+MARGIN, ry+MARGIN, inner, inner, 14, null, e.color, 3);
+            clearShadow();
+          }
+        }
+
+        const val = String(board[y][x]);
+        ctx.fillStyle = COLORS.TILE_TEXT;
+        ctx.fillText(val, rx + CELL/2, ry + CELL/2);
+      }
+    }
+    ctx.lineWidth=3; ctx.strokeStyle="#00e5ff"; ctx.shadowBlur=18; ctx.shadowColor="#00e5ff"; ctx.globalAlpha=.9;
+    drawRoundedRect(BOARD_LEFT+ox, BOARD_TOP+oy, BOARD_W, BOARD_H, 14, null, "#00e5ff", 3);
+    clearShadow();
+
+    if(previewCells && currentPiece){
+      const ok = previewCells.ok;
+      const col = ok ? currentStyle.fill : "#ff5b6e";
+      const rgba = (hex, a)=>`rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${a})`;
+      ctx.fillStyle = rgba(col, ok?0.30:0.35);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowBlur=16; ctx.shadowColor=col;
+      for(const c of previewCells.cells){
+        const rx = BOARD_LEFT + c.x*CELL + MARGIN + ox;
+        const ry = BOARD_TOP  + c.y*CELL + MARGIN + oy;
+        const s  = CELL - 2*MARGIN;
+        if(c.x>=0&&c.x<GRID_SIZE&&c.y>=0&&c.y<GRID_SIZE){
+          drawRoundedRect(rx, ry, s, s, 12, ctx.fillStyle, col, 2);
+        }else{
+          drawRoundedRect(rx, ry, s, s, 12, null, col, 2);
+        }
+      }
+      clearShadow();
+    }
+    ctx.restore();
+  }
+
+  // ===== 점수 계산 (상단 HUD용) =====
+  function computeGroupScore(startIdx){
+    let sum = 0;
+    for(let i=startIdx;i<startIdx+3;i++){
+      const t = Number(targetValues[i])||0;
+      const c = Number(currentValues[i])||0;
+      const comp = Math.abs(t)*10 - Math.abs(t - c)*15;
+      sum += comp;
+    }
+    return Math.round(sum);
+  }
+
+  // ===== 점수판 & 상단 HUD =====
+  const THERMO_TOP_GAP = 18 + 24;
+  function leftPanelFrames(){
+    const marginX = 22;
+    const marginY = BOARD_TOP - THERMO_TOP_GAP;
+    const usableW = LEFT_W - marginX*2 - LEFT_PANEL_RIGHT_GAP;
+    const usableH = BOARD_H - 4;
+    const cols=3, rows=2, gapX=14, gapY=60;
+    const cellH = Math.floor((usableH - gapY*(rows-1))/rows);
+    const cellW = Math.floor((usableW - gapX*(cols-1))/cols);
+    const frames=[];
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        const x = marginX + c*(cellW+gapX);
+        const y = marginY + r*(cellH+gapY);
+        frames.push({x,y,w:cellW,h:cellH});
+      }
+    }
+    return frames;
+  }
+
+  function formatScore(n){
+    const v = Number(n)||0;
+    return Number.isInteger(v) ? String(v) : String(Math.round(v*100)/100);
+  }
+
+  function drawTopHUD() {
+      ctx.save();
+      ctx.textAlign = "center";
+
+      const centerX = (LEFT_W + BOARD_W + RIGHT_W) / 2;
+      const topY = 14;
+
+      ctx.font = "14px 'Press Start 2P', monospace";
+      ctx.fillStyle = "rgba(168, 200, 255, 0.7)";
+      ctx.textBaseline = "top";
+      ctx.fillText("SI SCORE", centerX, topY);
+
+      const scoreY = topY + 28;
+      ctx.font = "22px 'Press Start 2P', monospace";
+      ctx.textBaseline = "middle";
+
+      const iasaScore = computeGroupScore(0);
+      const sasaScore = computeGroupScore(3);
+
+      const iasaText = `IASA: ${iasaScore}`;
+      const sasaText = `SASA: ${sasaScore}`;
+
+      const gap = 50;
+      const iasaTextMetrics = ctx.measureText(iasaText);
+      const totalWidth = iasaTextMetrics.width * 2 + gap;
+
+      const iasaX = centerX - totalWidth/2 + iasaTextMetrics.width/2;
+      const sasaX = iasaX + iasaTextMetrics.width/2 + gap + ctx.measureText(sasaText).width/2;
+
+      const time = Date.now();
+      const flicker = Math.abs(Math.sin(time * 0.005)) * 0.6 + 0.4;
+
+      const baseColor = `rgba(255, 80, 80, ${flicker})`;
+      const shadowColor = `rgba(255, 0, 0, ${flicker * 0.8})`;
+
+      ctx.fillStyle = baseColor;
+      ctx.shadowColor = shadowColor;
+      ctx.shadowBlur = 18;
+
+      ctx.fillText(iasaText, iasaX, scoreY);
+      ctx.fillText(sasaText, sasaX, scoreY);
+
+      ctx.restore();
+  }
+
+  function drawThermometers(){
+    const frames = leftPanelFrames();
+    ctx.save();
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+
+    for(let i=0;i<6;i++){
+      const fr = frames[i];
+      const targetH = 28;
+      const barRect = {x:fr.x, y:fr.y+THERMO_TOP_GAP, w:fr.w, h:fr.h-THERMO_TOP_GAP-targetH};
+      const tgtRect = {x:fr.x, y:barRect.y+barRect.h, w:fr.w, h:targetH};
+
+      drawRoundedRect(barRect.x, barRect.y, barRect.w, barRect.h, 14, COLORS.THERMO_BG, COLORS.THERMO_BORDER, 2);
+
+      const tVal = Number(targetValues[i]), cur  = Number(currentValues[i]);
+      let ratio = 0;
+      if (tVal !== 0) {
+        // 3번째/6번째 패널은 음수 타겟(−200)
+        if (i===2||i===5) ratio = cur>0?0:Math.abs(cur/tVal);
+        else ratio = cur<0?0:cur/tVal;
+      }
+
+      const cappedRatio = Math.min(1.8, ratio);
+      const fh = Math.floor((barRect.h-10) * cappedRatio);
+      const fillH = fh - 10;
+
+      if(fillH > 0){
+        if (ratio > 1) {
+            const totalBarHeight = barRect.h - 10;
+            const normalPartFh = Math.floor(totalBarHeight);
+            const normalPartFillH = normalPartFh - 10;
+            const lightColor = locked[i] ? "rgba(106, 111, 127, 0.5)" : "rgba(0, 229, 255, 0.5)";
+            const solidColor = locked[i] ? COLORS.THERMO_FILL_LOCK : COLORS.THERMO_FILL;
+            drawRoundedRect(barRect.x+5, barRect.y+barRect.h-fh+5, barRect.w-10, fillH, 12, lightColor);
+            if(normalPartFillH > 0) drawRoundedRect(barRect.x+5, barRect.y+barRect.h-normalPartFh+5, barRect.w-10, normalPartFillH, 12, solidColor);
+        } else {
+            const fillCol = locked[i] ? COLORS.THERMO_FILL_LOCK : COLORS.THERMO_FILL;
+            drawRoundedRect(barRect.x+5, barRect.y+barRect.h-fh+5, barRect.w-10, fillH, 12, fillCol);
+        }
+      }
+
+      // 점수(중앙) & 페널티 깜빡임(중앙 아래)
+      const scoreCenterX = barRect.x + barRect.w / 2;
+      const scoreCenterY = barRect.y + barRect.h / 2;
+      const scoreText = formatScore(cur);
+
+      ctx.font = "700 18px Poppins, 'Noto Sans KR'";
+      ctx.fillStyle = "#eaf2ff";
+      ctx.fillText(scoreText, scoreCenterX, scoreCenterY);
+
+      const now = Date.now();
+      let penaltyActive = (hintPenalties[i] !== 0) && (now < (penaltyExpires[i] || 0));
+      if (penaltyActive) {
+        const show = Math.floor(now / 500) % 2 === 0;
+        if (show) {
+          ctx.font = "700 16px Poppins";
+          ctx.fillStyle = "#ff5b6e";
+          ctx.fillText(String(hintPenalties[i]), scoreCenterX, scoreCenterY + 20);
+        }
+      } else {
+        if (hintPenalties[i] !== 0) { hintPenalties[i] = 0; }
+      }
+
+      drawRoundedRect(tgtRect.x, tgtRect.y, tgtRect.w, tgtRect.h, 10, COLORS.TARGET_BG, COLORS.THERMO_BORDER, 2);
+      ctx.font="600 14px Poppins, 'Noto Sans KR'";
+      ctx.fillStyle = COLORS.TILE_TEXT;
+      ctx.fillText(String(targetValues[i]), tgtRect.x + tgtRect.w/2, tgtRect.y + tgtRect.h/2);
+    }
+
+    // 라벨/버튼
+    const frames2 = frames;
+    const topRowBottom = Math.max(frames2[0].y+frames2[0].h, frames2[1].y+frames2[1].h, frames2[2].y+frames2[2].h);
+    const bottomRowTop = frames2[3].y;
+    const midY = (topRowBottom + bottomRowTop) / 2;
+    const panelCenterX = LEFT_W/2 - LEFT_PANEL_RIGHT_GAP/2;
+
+    ctx.font="800 22px Poppins";
+    const iasaX = panelCenterX - 50;
+    const iasaMetrics = ctx.measureText("IASA");
+    const iasaGrad = ctx.createLinearGradient(iasaX - iasaMetrics.width/2, 0, iasaX + iasaMetrics.width/2, 0);
+    iasaGrad.addColorStop(0, "#ff9900"); iasaGrad.addColorStop(1, "#ffee00");
+    ctx.fillStyle = iasaGrad;
+    if (activeRow === 0 && !activeQAction.type) { ctx.shadowBlur = 22; ctx.shadowColor = COLORS.NEON1; }
+    hitboxes.iasa = {x: iasaX - iasaMetrics.width/2, y: midY - 14, w: iasaMetrics.width, h: 28};
+    ctx.fillText("IASA", iasaX, midY);
+    clearShadow();
+
+    const stopTopRect = {x: panelCenterX + 10, y: midY - 14, w: 84, h: 28};
+    hitboxes.stopTop = stopTopRect;
+    drawRoundedRect(stopTopRect.x, stopTopRect.y, stopTopRect.w, stopTopRect.h, 12, "rgba(32,44,64,.85)", "#355076", 1);
+    ctx.fillStyle="#eaf2ff"; ctx.font="700 14px Poppins";
+    ctx.fillText("STOP", stopTopRect.x + stopTopRect.w/2, midY);
+
+    const bottomRowBottom = Math.max(frames2[3].y+frames2[3].h, frames2[4].y+frames2[4].h, frames2[5].y+frames2[5].h);
+    const underY = bottomRowBottom + 36;
+
+    ctx.font="800 22px Poppins";
+    const sasaX = panelCenterX - 50;
+    const sasaMetrics = ctx.measureText("SASA");
+    const sasaGrad = ctx.createLinearGradient(sasaX - sasaMetrics.width/2, 0, sasaX + sasaMetrics.width/2, 0);
+    sasaGrad.addColorStop(0, "#0077ff"); sasaGrad.addColorStop(1, "#00e5ff");
+    ctx.fillStyle = sasaGrad;
+    if (activeRow === 1 && !activeQAction.type) { ctx.shadowBlur = 22; ctx.shadowColor = COLORS.NEON1; }
+    hitboxes.sasa = {x: sasaX - sasaMetrics.width/2, y: underY - 14, w: sasaMetrics.width, h: 28};
+    ctx.fillText("SASA", sasaX, underY);
+    clearShadow();
+
+    const stopBottomRect = {x: panelCenterX + 10, y: underY - 14, w: 84, h: 28};
+    hitboxes.stopBottom = stopBottomRect;
+    drawRoundedRect(stopBottomRect.x, stopBottomRect.y, stopBottomRect.w, stopBottomRect.h, 12, "rgba(32,44,64,.85)", "#355076", 1);
+    ctx.fillStyle="#eaf2ff"; ctx.font="700 14px Poppins";
+    ctx.fillText("STOP", stopBottomRect.x + stopBottomRect.w/2, underY);
+
+    ctx.restore();
+  }
+
+  function drawPreviewAndStack(){
+    const pad = 18;
+    const x0 = BOARD_LEFT + BOARD_W + BOARD_RIGHT_GAP;
+    const outer = {x:x0+pad, y:BOARD_TOP+pad, w:RIGHT_W - pad*2, h:BOARD_H - pad*2};
+
+    const stackW = 84, gutter = 12;
+    const prevArea = {x:outer.x, y:outer.y, w:outer.w - stackW - gutter, h:outer.h};
+    const stackArea= {x:prevArea.x + prevArea.w + gutter, y:outer.y, w:stackW, h:outer.h};
+
+    ctx.save();
+    ctx.font="16px 'Press Start 2P', monospace";
+    ctx.fillStyle = "#ffffff"; ctx.textAlign="center"; ctx.textBaseline="top";
+    ctx.shadowBlur = 20; ctx.shadowColor = "rgba(255,63,176,.65)";
+    ctx.fillText("PREVIEW", prevArea.x + prevArea.w/2, prevArea.y + 2);
+    clearShadow();
+    ctx.restore();
+
+    const top = prevArea.y + 28;
+    const L = Math.min(prevArea.w, prevArea.h - 28);
+    const square = {x: prevArea.x + (prevArea.w - L)/2, y: top + (prevArea.h - 28 - L)/2, w:L, h:L};
+
+    if(currentPiece){
+      const xs=currentPiece.map(p=>p.dx), ys=currentPiece.map(p=>p.dy);
+      const minx=Math.min(...xs), miny=Math.min(...ys);
+      const maxx=Math.max(...xs), maxy=Math.max(...ys);
+      const wCells=maxx-minx+1, hCells=maxy-miny+1;
+
+      const cell = Math.max(18, Math.floor(L / Math.max(wCells, hCells)));
+      const gap  = Math.max(3, Math.floor(cell*0.10));
+      const inner= cell - gap;
+      const w = wCells*cell, h=hCells*cell;
+      const baseX = square.x + (square.w - w)/2;
+      const baseY = square.y + (square.h - h)/2;
+
+      const fontSize = Math.max(12, Math.floor(inner*0.48));
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.font = `600 ${fontSize}px Poppins, 'Noto Sans KR', system-ui, sans-serif`;
+
+      for(const part of currentPiece){
+        const gx = part.dx - minx, gy = part.dy - miny;
+        const rx = baseX + gx*cell + gap/2;
+        const ry = baseY + gy*cell + gap/2;
+
+        ctx.shadowBlur = 20; ctx.shadowColor = currentStyle.fill;
+        drawRoundedRect(rx, ry, inner, inner, 12, currentStyle.fill, null, 0);
+        clearShadow();
+        ctx.fillStyle = "rgba(255,255,255,.10)";
+        ctx.fillRect(rx+4, ry+4, inner-8, Math.max(3, Math.floor(inner*0.16)));
+        ctx.strokeStyle = "rgba(255,255,255,.20)";
+        ctx.lineWidth = 1;
+        drawRoundedRect(rx+0.5, ry+0.5, inner-1, inner-1, 12, null, "rgba(255,255,255,.20)", 1);
+
+        ctx.fillStyle = currentStyle.text;
+        ctx.fillText(String(part.val), rx+inner/2, ry+inner/2);
+      }
+    }
+
+    ctx.save();
+    ctx.font="10px 'Press Start 2P', monospace";
+    ctx.fillStyle="#b7c8ff"; ctx.textAlign="center"; ctx.textBaseline="top";
+    ctx.fillText("REMOVED", stackArea.x + stackArea.w/2, stackArea.y + 2);
+    ctx.restore();
+
+    const chipPadX = 6, chipPadY = 4, rowGap = 6;
+    let cursorY = stackArea.y + stackArea.h - 6;
+    const groups = removedStack.slice(-REMOVED_STACK_LIMIT);
+    for(let gi=groups.length-1; gi>=0; gi--){
+      const tokens = groups[gi];
+      const txtStr = tokens.join(" ");
+      ctx.font="600 13px Poppins, 'Noto Sans KR'";
+      const textW = ctx.measureText(txtStr).width;
+      const chipW = Math.min(stackArea.w-4, Math.max(40, textW + chipPadX*2));
+      const chipH = 20;
+      const x = stackArea.x + (stackArea.w - chipW)/2;
+      const y = cursorY - chipH;
+
+      drawRoundedRect(x, y, chipW, chipH, 8, "rgba(20,26,36,.9)", "#24405e", 1);
+      ctx.fillStyle="#eaf2ff"; ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(txtStr, x + chipW/2, y + chipH/2);
+
+      cursorY = y - rowGap;
+      if(cursorY < stackArea.y + 22) break;
+    }
+  }
+
+  function render(){
+    ctx.save();
+    ctx.clearRect(0,0,cvs.width, cvs.height);
+    ctx.translate(viewOX, viewOY);
+    drawTopHUD();
+    drawThermometers();
+    const [sx,sy] = getShakeOffset();
+    drawBoard(sx,sy);
+    for(const p of particles) p.draw(ctx, sx, sy);
+    drawPreviewAndStack();
+    ctx.restore();
+    if (shakeTimer>0) shakeTimer -= 1;
+    updateParticles();
+    requestAnimationFrame(render);
+  }
+
+  function openHUD(mode, preset=""){
+    inputMode = mode;
+    hint.textContent = (mode==="piece" ? "코드" : "점수");
+    txt.placeholder = (mode==="gauge") ? "예: +10 또는 -50" : "여기에 입력 후 Enter";
+    hud.classList.add("active");
+    txt.value = preset;
+    setTimeout(()=>{ txt.focus(); txt.selectionStart=txt.selectionEnd=txt.value.length; }, 0);
+  }
+  function closeHUD(){ hud.classList.remove("active"); }
+
+  window.addEventListener("resize", fitCanvas);
+
+  // ===== 키보드 핸들러 =====
+  window.addEventListener("keydown", (e)=>{
+    if (e.ctrlKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); resetAndReload(); return; }
+    if (e.ctrlKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undoLastAction(); return; }
+
+    if (hud.classList.contains("active")) {
+      if (e.key === "Enter") {
+        if (inputMode === "piece") {
+          const ok = summonPieceByCode((txt.value||"").trim());
+          if (ok) { closeHUD(); } else { shakeTimer = 8; }
+        } else if (inputMode === "gauge") {
+          const m = (txt.value||"").trim().match(/^[+\-]?\d+$/);
+          if (m) { addScoreToActivePanel(parseInt(m[0],10)); closeHUD(); }
+          else { shakeTimer = 8; }
+        }
+        e.preventDefault(); return;
+      }
+      if (e.key === "Escape") { closeHUD(); e.preventDefault(); return; }
+      return;
+    }
+
+    if (e.key === "/") { openHUD("piece",""); e.preventDefault(); return; }
+    if (e.key === "r" || e.key === "R") { rotatePiece(true); return; }
+    if (e.key === "e" || e.key === "E") { rotatePiece(false); return; }
+  });
+
+  // 캔버스 마우스 이동
+  cvs.addEventListener("mousemove", (e)=>{
+    const rect = cvs.getBoundingClientRect();
+    const cx = (e.clientX - rect.left), cy = (e.clientY - rect.top);
+    const [x,y] = screenToContent(cx, cy);
+
+    if (BOARD_LEFT <= x && x < BOARD_LEFT+BOARD_W && BOARD_TOP <= y && y < BOARD_TOP+BOARD_H){
+      lastMouseOnBoard = [Math.floor((x - BOARD_LEFT)/CELL), Math.floor((y - BOARD_TOP)/CELL)];
+      if(currentPiece) computePreview(lastMouseOnBoard[0], lastMouseOnBoard[1]);
+    } else {
+      lastMouseOnBoard = null;
+      previewCells = null;
+    }
+  });
+
+  cvs.addEventListener("mouseleave", ()=>{ lastMouseOnBoard = null; previewCells = null; });
+
+  // 클릭 핸들러(보드/IASA/SASA/STOP)
+  cvs.addEventListener("mousedown", (e)=>{
+    const rect = cvs.getBoundingClientRect();
+    const cx = (e.clientX - rect.left), cy = (e.clientY - rect.top);
+    const [x,y] = screenToContent(cx, cy);
+
+    // IASA 클릭
+    if (isClickInRect(x, y, hitboxes.iasa)) {
+        if (activeQAction.type) {
+            pushToHistory();
+            if (activeQAction.type === 'HINT') {
+                const idx = 0 * 3 + rowProgress[0];
+                currentValues[idx] -= 30;
+                hintPenalties[idx] = -30;
+                penaltyExpires[idx] = Date.now() + 20000;
+            } else if (activeQAction.type === 'AC') {
+                const idx = 1 * 3 + rowProgress[1];
+                currentValues[idx] -= 40;
+                hintPenalties[idx] = -40;
+                penaltyExpires[idx] = Date.now() + 20000;
+            }
+            activeQAction.type = null; persist();
+        } else { activeRow = 0; openHUD("gauge", ""); }
+        return;
+    }
+    // SASA 클릭
+    if (isClickInRect(x, y, hitboxes.sasa)) {
+        if (activeQAction.type) {
+            pushToHistory();
+            if (activeQAction.type === 'HINT') {
+                const idx = 1 * 3 + rowProgress[1];
+                currentValues[idx] -= 30;
+                hintPenalties[idx] = -30;
+                penaltyExpires[idx] = Date.now() + 20000;
+            } else if (activeQAction.type === 'AC') {
+                const idx = 0 * 3 + rowProgress[0];
+                currentValues[idx] -= 40;
+                hintPenalties[idx] = -40;
+                penaltyExpires[idx] = Date.now() + 20000;
+            }
+            activeQAction.type = null; persist();
+        } else { activeRow = 1; openHUD("gauge", ""); }
+        return;
+    }
+
+    if (isClickInRect(x,y,hitboxes.stopTop) && !locked[0*3+rowProgress[0]]) {
+      pushToHistory(); locked[0*3+rowProgress[0]]=true; if(rowProgress[0]<2)rowProgress[0]++; persist(); return;
+    }
+    if (isClickInRect(x,y,hitboxes.stopBottom) && !locked[1*3+rowProgress[1]]) {
+      pushToHistory(); locked[1*3+rowProgress[1]]=true; if(rowProgress[1]<2)rowProgress[1]++; persist(); return;
+    }
+
+    // 보드에 조각 배치
+    if(!(currentPiece && lastMouseOnBoard)) return;
+    const [gx0,gy0] = lastMouseOnBoard;
+    for(const p of currentPiece) {
+      if(gx0+p.dx<0||gx0+p.dx>=GRID_SIZE||gy0+p.dy<0||gy0+p.dy>=GRID_SIZE) return;
+    }
+
+    pushToHistory();
+    const removed=[], placed=[];
+    for(const p of currentPiece){
+      const gx=gx0+p.dx, gy=gy0+p.dy;
+      removed.push(String(board[gy][gx]));
+      placed.push([gx,gy]);
+      board[gy][gx] = p.val;
+    }
+
+    // 이펙트 복구: 흔들림 + 파티클 + 최근 윤곽
+    shakeTimer = SHAKE_FRAMES;
+    spawnDustForCells(placed, currentStyle.fill);
+    recentOutlines.push({cells:new Set(placed.map(([x,y])=>`${x},${y}`)), color: currentStyle.fill});
+    if(recentOutlines.length>4) recentOutlines.shift();
+
+    if(removedStack.length>=REMOVED_STACK_LIMIT) removedStack.shift();
+    removedStack.push(removed);
+
+    persist();
+    currentPiece = null;
+    previewCells = null;
+  });
+
+  // === 좌측 상단: Q 메뉴 동작 ===
+  const qBtn  = document.getElementById("qBtn");
+  const qMenu = document.getElementById("qMenu");
+
+  qBtn.addEventListener("click", (e)=>{
+    const rect = qBtn.getBoundingClientRect();
+    qMenu.style.left = (rect.left + rect.width + 8) + "px";
+    qMenu.style.top  = rect.top + "px";
+    const open = qMenu.hasAttribute("hidden");
+    if(open){ qMenu.removeAttribute("hidden"); qBtn.setAttribute("aria-expanded","true"); }
+    else { qMenu.setAttribute("hidden",""); qBtn.setAttribute("aria-expanded","false"); }
+  });
+
+  qMenu.addEventListener("click", (e)=>{
+    const act = e.target && e.target.getAttribute("data-act");
+    if(!act) return;
+    activeQAction.type = act;   // 'HINT' 또는 'AC'
+    qMenu.setAttribute("hidden","");
+    qBtn.setAttribute("aria-expanded","false");
+  });
+
+  document.addEventListener("click", (e)=>{
+    if(e.target===qBtn || qMenu.contains(e.target)) return;
+    qMenu.setAttribute("hidden","");
+    qBtn.setAttribute("aria-expanded","false");
+  });
+
+  (async function init(){
+    fitCanvas();
+    await loadAllCSVs();
+    restore();
+    if(!localStorage.getItem(LS_KEY)){ hardResetInMemory(); persist(); }
+    render();
+  })();
+
+  // 유틸
+  function isClickInRect(clickX, clickY, rect) {
+    if (!rect) return false;
+    return clickX >= rect.x && clickX <= rect.x + rect.w &&
+           clickY >= rect.y && clickY <= rect.y + rect.h;
+  }
+})();
+</script>
+</body>
+</html>
